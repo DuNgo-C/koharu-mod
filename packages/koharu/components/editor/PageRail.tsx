@@ -12,7 +12,7 @@ import {
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { observeElementRect, useVirtualizer } from '@tanstack/react-virtual'
 import { FilePlus2, FolderOpen, LoaderCircle, MoreHorizontal, Settings } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useDebounce } from 'use-debounce'
 
@@ -83,30 +83,60 @@ export function PageRail() {
       ),
   })
 
-  const select = (index: number, additive: boolean, range: boolean) => {
-    const page = pages[index]
-    if (!page) return
-    let next: string[]
-    if (range && anchor.current !== null) {
-      const start = Math.min(anchor.current, index)
-      const end = Math.max(anchor.current, index)
-      const rangeIds = pages.slice(start, end + 1).map((item) => item.id)
-      next = additive ? [...new Set([...selected, ...rangeIds])] : rangeIds
-    } else if (additive) {
-      next = selected.includes(page.id)
-        ? selected.filter((id) => id !== page.id)
-        : [...selected, page.id]
-      anchor.current = index
-    } else {
-      next = [page.id]
-      anchor.current = index
+  const select = useCallback(
+    (index: number, additive: boolean, range: boolean) => {
+      const page = pages[index]
+      if (!page) return
+      let next: string[]
+      if (range && anchor.current !== null) {
+        const start = Math.min(anchor.current, index)
+        const end = Math.max(anchor.current, index)
+        const rangeIds = pages.slice(start, end + 1).map((item) => item.id)
+        next = additive ? [...new Set([...selected, ...rangeIds])] : rangeIds
+      } else if (additive) {
+        next = selected.includes(page.id)
+          ? selected.filter((id) => id !== page.id)
+          : [...selected, page.id]
+        anchor.current = index
+      } else {
+        next = [page.id]
+        anchor.current = index
+      }
+      selectPages(next)
+      if (page.id !== active) {
+        selectLayers([])
+        send(commands.show, page.id, null)
+      }
+    },
+    [active, pages, selectLayers, selectPages, selected],
+  )
+
+  useEffect(() => {
+    const navigate = (event: KeyboardEvent) => {
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+      const target = event.target
+      if (
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target instanceof HTMLSelectElement ||
+        (target instanceof HTMLElement &&
+          (target.isContentEditable ||
+            target.closest('button, a, [role="button"], [role="menuitem"], [role="slider"]')))
+      ) {
+        return
+      }
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+      const currentIndex = pages.findIndex((page) => page.id === active)
+      if (currentIndex < 0) return
+      const nextIndex = currentIndex + (event.key === 'ArrowRight' ? 1 : -1)
+      if (!pages[nextIndex]) return
+      event.preventDefault()
+      select(nextIndex, false, false)
     }
-    selectPages(next)
-    if (page.id !== active) {
-      selectLayers([])
-      send(commands.show, page.id, null)
-    }
-  }
+
+    window.addEventListener('keydown', navigate)
+    return () => window.removeEventListener('keydown', navigate)
+  }, [active, pages, select])
 
   const deletion = useMutation({
     mutationFn: (page: string) => deletePages([page]),
