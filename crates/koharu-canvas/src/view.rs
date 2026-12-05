@@ -103,7 +103,15 @@ impl View {
     pub fn set_page(&mut self, page: Size, refit: bool) {
         self.page = page;
         if refit {
-            self.fit();
+            if self.fitted {
+                self.fit();
+            } else {
+                let translation = Vec2::new(
+                    (self.viewport.size().width - page.width * self.camera.scale) * 0.5,
+                    0.0,
+                );
+                self.camera = self.clamped(TranslateScale::new(translation, self.camera.scale));
+            }
         }
     }
 
